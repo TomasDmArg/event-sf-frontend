@@ -4,6 +4,7 @@ import {
   formDataToValues,
   zodFieldErrors,
 } from "@/lib/contacts/schema";
+import type { ContactInput } from "@/lib/contacts/types";
 
 function values(overrides: Record<string, string> = {}) {
   return {
@@ -13,6 +14,7 @@ function values(overrides: Record<string, string> = {}) {
     phone: "",
     company: "",
     job_title: "",
+    photo: "",
     address: "",
     city: "",
     state: "",
@@ -66,6 +68,24 @@ describe("contactInputSchema", () => {
       postal_code: "Postal code must be 20 characters or fewer",
     });
   });
+
+  it("accepts a valid photo data URL and nulls a blank one", () => {
+    expect(
+      contactInputSchema.parse(values({ photo: "data:image/webp;base64,AAAA" })).photo,
+    ).toBe("data:image/webp;base64,AAAA");
+    expect(contactInputSchema.parse(values({ photo: "" })).photo).toBeNull();
+  });
+
+  it("rejects a photo that isn't a data URL", () => {
+    const result = contactInputSchema.safeParse(values({ photo: "not-a-data-url" }));
+    expect(zodFieldErrors(result.error!).photo).toBe("Photo must be a valid image");
+  });
+
+  it("rejects an oversized photo", () => {
+    const oversized = `data:image/png;base64,${"A".repeat(3_000_000)}`;
+    const result = contactInputSchema.safeParse(values({ photo: oversized }));
+    expect(zodFieldErrors(result.error!).photo).toBe("Photo must be 2 MB or smaller");
+  });
 });
 
 describe("formDataToValues", () => {
@@ -80,7 +100,14 @@ describe("formDataToValues", () => {
     expect(extracted.first_name).toBe("Grace");
     expect(extracted.last_name).toBe("");
     expect(Object.keys(extracted).sort()).toEqual(
-      CONTACT_FIELDS.map((field) => field.name).sort(),
+      ([...CONTACT_FIELDS.map((field) => field.name), "photo"] satisfies (keyof ContactInput)[]).sort(),
     );
+  });
+
+  it("also reads photo, which isn't in CONTACT_FIELDS (it has its own upload control)", () => {
+    const formData = new FormData();
+    formData.set("photo", "data:image/webp;base64,AAAA");
+
+    expect(formDataToValues(formData).photo).toBe("data:image/webp;base64,AAAA");
   });
 });
