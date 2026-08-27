@@ -4,26 +4,31 @@
 
 **Input**: Feature specification from `specs/001-contact-photo/spec.md`; backend
 contract from `event-sf-backend/specs/001-contact-photo/data-model.md` (`Contact.photo:
-string | null`, a `data:image/...;base64,...` URL, echoed as-is by every contact
-endpoint).
+string | null`, a `data:image/webp;base64,...` URL — always WebP, re-encoded
+server-side regardless of upload format — returned by both list and detail
+endpoints).
 
 ## Summary
 
-Add a `photo` field to the wire types and form pipeline, a browser-side file→base64
-conversion on upload (with type/size validation before it ever reaches the server
-action), and a shared `ContactAvatar` upgrade that renders the photo when present and
-falls back to its existing initials-bubble behavior when not. The hardest part per the
-challenge hints — not wiping the photo on PUT — is solved by carrying `photo` through
-`ContactForm`'s existing `valueFor()`/hidden-state pattern exactly like every other
-field already does.
+Add a `photo` field to the wire types and form pipeline, a browser-side upload
+pipeline that **downscales the image via `<canvas>` before base64-encoding it** (per
+Clarifications — the backend also compresses to WebP, but the client shouldn't ship a
+multi-megapixel original over the wire in the first place), with type/size validation
+before any of that runs, and a shared `ContactAvatar` upgrade that renders the photo
+when present and falls back to its existing initials-bubble behavior when not. The
+hardest part per the challenge hints — not wiping the photo on PUT — is solved by
+carrying `photo` through `ContactForm`'s existing `valueFor()`/hidden-state pattern
+exactly like every other field already does.
 
 ## Technical Context
 
 **Language/Version**: TypeScript, Next.js 16 (App Router), React 19
 
 **Primary Dependencies**: Existing only — `zod` (schema), `lucide-react` (icons),
-Tailwind (styling). No new dependency; native `<input type="file">` +
-`FileReader.readAsDataURL` covers the upload → base64 conversion.
+Tailwind (styling). No new dependency; native `<input type="file">` + the Canvas API
+(`drawImage` onto a size-capped canvas, then `toDataURL("image/jpeg", quality)`)
+covers downscale + base64 conversion in one step — no `FileReader` needed since
+`canvas.toDataURL()` produces the data URL directly from a drawn `<img>`/bitmap.
 
 **Storage**: None client-side beyond form state — the photo lives in the `Contact`
 record returned by the API (`event-sf-backend`).
@@ -41,11 +46,16 @@ to the component per the repo's existing layout convention.
 **Performance Goals**: N/A — a single ~2 MB base64 photo in one form submission is
 well within Next.js server action body limits
 
-**Constraints**: Max photo size 2 MB pre-encoding, checked client-side before
-`FileReader` even runs (fast feedback, no wasted encode); accepted types
-image/jpeg, image/png, image/webp, image/gif — checked via `file.type`; the edit
-form must resend the existing `photo` value on every PUT unless the user explicitly
-changed or cleared it (per FR-009 and Constitution IV's "no silent wipe" concern)
+**Constraints**: Max original file size 2 MB, checked client-side before any
+canvas work runs (fast feedback, no wasted work); accepted types image/jpeg,
+image/png, image/webp, image/gif — checked via `file.type`; the image is downscaled
+to a max dimension (e.g. 512px on the longest edge) via canvas before encoding,
+regardless of the source image's original size; the edit form must resend the
+existing `photo` value on every PUT unless the user explicitly changed or cleared it
+(per FR-009 and Constitution IV's "no silent wipe" concern); the value returned by
+the API is always `image/webp` (backend re-encodes), so any local preview must render
+from the freshly-read file/canvas, not assume the stored format matches what was
+uploaded
 
 **Scale/Scope**: Touches `types.ts`, `schema.ts`, `ContactForm.tsx`, `ContactAvatar.tsx`,
 `format.ts` (no change expected there), `actions.ts` (no change — it already passes
@@ -64,7 +74,9 @@ changed or cleared it (per FR-009 and Constitution IV's "no silent wipe" concern
 - **IV. UI Reflects Relational Model Honestly**: N/A for this feature (photo is a
   scalar field, not a one-to-many relationship) — applies to Challenge 2 instead.
 - **V. No Restart Mid-Demo**: PASS — built and merged first, before demo data exists.
-- **VI. Minimal Dependencies**: PASS — no new package; native File API + Tailwind only.
+- **VI. Minimal Dependencies**: PASS — no new package; native File/Canvas APIs +
+  Tailwind only (Canvas-based resize needs no library — `drawImage` + `toDataURL`
+  covers it).
 
 No violations.
 
@@ -99,8 +111,9 @@ src/
 │   ├── ContactForm.tsx           # render the new PhotoInput above/alongside the field groups; thread its
 │   │                              value into the submitted FormData under the "photo" key, and pre-fill
 │   │                              from `contact.photo` via the same valueFor()-style pattern
-│   └── PhotoInput.tsx            # NEW: file picker + client-side type/size validation + FileReader ->
-│                                   base64 -> hidden input, plus a "remove photo" control (US3)
+│   └── PhotoInput.tsx            # NEW: file picker + client-side type/size validation, then draw onto
+│                                   a size-capped <canvas> and toDataURL() to get a downscaled base64
+│                                   JPEG -> hidden input, plus a "remove photo" control (US3)
 └── app/contacts/
     ├── actions.ts                 # no change — formDataToValues/contactInputSchema already generalize
     └── [id]/edit/page.tsx, new/page.tsx  # no change — both already render <ContactForm contact=... />

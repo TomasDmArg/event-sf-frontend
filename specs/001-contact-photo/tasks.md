@@ -13,7 +13,8 @@ backend contract from `event-sf-backend/specs/001-contact-photo/data-model.md`.
 - [ ] T001 Add `photo: string | null` to `Contact` in `src/lib/contacts/types.ts` (already flows into `ContactInput` via the existing `Omit<...>`)
 - [ ] T002 Add a `photo` field to `contactInputSchema` in `src/lib/contacts/schema.ts`: optional string, refined to either `null`/empty or a valid `data:image/(jpeg|png|webp|gif);base64,...` string under ~2.7 MB of encoded text (≈2 MB decoded)
 - [ ] T003 Extend `ContactAvatar` (`src/components/contacts/ContactAvatar.tsx`) props to accept an optional `photo`; when present render `<img src={photo} className="h-{size} w-{size} rounded-full aspect-square object-cover" />`, otherwise keep the existing initials/hue rendering unchanged
-- [ ] T004 Create `src/components/contacts/PhotoInput.tsx`: `<input type="file" accept="image/jpeg,image/png,image/webp,image/gif">`, client-side type/size check on `onChange`, `FileReader.readAsDataURL` to produce the base64 string, a preview thumbnail, and a hidden `<input type="hidden" name="photo">` carrying the current value so it participates in the form's normal `FormData` submit
+- [ ] T004 Create `src/components/contacts/PhotoInput.tsx`: `<input type="file" accept="image/jpeg,image/png,image/webp,image/gif">`, client-side type/size check on `onChange`, a preview thumbnail, and a hidden `<input type="hidden" name="photo">` carrying the current value so it participates in the form's normal `FormData` submit
+- [ ] T004a Implement the downscale step in `PhotoInput.tsx` (per Clarifications): draw the selected file onto an offscreen `<canvas>` capped at e.g. 512px on the longest edge, call `canvas.toDataURL("image/jpeg", 0.85)` to get the downscaled base64 string, and use that (not the raw file) as the hidden input's value and the preview `src`
 
 **Checkpoint**: `ContactAvatar` renders correctly for both photo and no-photo props in isolation (Storybook-less manual check or a quick test).
 

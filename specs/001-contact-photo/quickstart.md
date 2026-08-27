@@ -8,9 +8,12 @@ npm run dev
 ```
 
 1. Go to **New contact**, fill required fields, use the new photo control to pick a
-   small JPEG/PNG, save.
+   large source photo (e.g. a multi-megapixel phone photo), save. Confirm the
+   preview and the saved avatar both look downscaled/compressed (per Clarifications,
+   `PhotoInput` resizes via canvas before submit) rather than shipping the original.
 2. Confirm the contact list shows a circular cropped avatar for that contact (not
-   stretched, not square-cornered).
+   stretched, not square-cornered) — the list must render the photo directly, not a
+   placeholder, since the backend now returns full photos in list responses too.
 3. Open a contact with no photo — confirm it shows the existing initials circle, same
    size/shape as the photo avatar.
 4. Edit the photo-having contact's phone number only (don't touch the photo control)
