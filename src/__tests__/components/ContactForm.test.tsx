@@ -54,6 +54,23 @@ describe("ContactForm", () => {
     expect(formData.get("email")).toBe("grace@example.com");
   });
 
+  it("resends the existing photo on submit even when the user never touches it (no silent PUT wipe)", async () => {
+    const action = jest.fn<Promise<FormState>, [FormState, FormData]>(
+      async () => ({ status: "idle" }),
+    );
+    const contact = makeContact({ photo: "data:image/webp;base64,AAAA" });
+    renderForm(action, contact);
+
+    // Edit an unrelated field only — the photo control is never touched.
+    await userEvent.type(screen.getByLabelText(/phone/i), "9");
+    await userEvent.click(screen.getByRole("button", { name: /create contact/i }));
+
+    await waitFor(() => expect(action).toHaveBeenCalled());
+
+    const formData = action.mock.calls[0][1];
+    expect(formData.get("photo")).toBe(contact.photo);
+  });
+
   it("shows the summary and the per-field errors the action returns", async () => {
     const action = jest.fn(
       async (): Promise<FormState> => ({
