@@ -12,6 +12,8 @@ export interface Contact {
   phone: string | null;
   company: string | null;
   job_title: string | null;
+  /** Base64 `data:image/webp;base64,...` URL. `null` means "no photo, show initials." */
+  photo: string | null;
   address: string | null;
   city: string | null;
   state: string | null;
