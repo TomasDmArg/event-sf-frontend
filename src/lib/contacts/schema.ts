@@ -28,6 +28,32 @@ function requiredText(max: number, label: string) {
     .max(max, `${label} must be ${max} characters or fewer`);
 }
 
+/** Matches a `data:image/{jpeg,png,webp,gif};base64,<data>` string. */
+const PHOTO_DATA_URL = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
+
+/** ~2.7 MB of base64 text is ~2 MB decoded — the same cap the API enforces. */
+const MAX_PHOTO_DATA_URL_LENGTH = 2_831_155;
+
+/**
+ * `PhotoInput` already downscales/re-encodes before this ever runs (client-side,
+ * per the Clarifications in spec.md), so this is a shape/size backstop, not the
+ * primary size control.
+ */
+const photoSchema = z
+  .string()
+  .trim()
+  .transform((value) => value || null)
+  .nullable()
+  .default(null)
+  .refine(
+    (value) => value === null || PHOTO_DATA_URL.test(value),
+    "Photo must be a valid image",
+  )
+  .refine(
+    (value) => value === null || value.length <= MAX_PHOTO_DATA_URL_LENGTH,
+    "Photo must be 2 MB or smaller",
+  );
+
 export const contactInputSchema = z.object({
   first_name: requiredText(100, "First name"),
   last_name: requiredText(100, "Last name"),
@@ -41,6 +67,7 @@ export const contactInputSchema = z.object({
   phone: optionalText(40, "Phone"),
   company: optionalText(200, "Company"),
   job_title: optionalText(200, "Job title"),
+  photo: photoSchema,
   address: optionalText(300, "Address"),
   city: optionalText(120, "City"),
   state: optionalText(120, "State"),
@@ -214,14 +241,21 @@ export const CONTACT_FIELDS: ContactFieldSpec[] = CONTACT_FIELD_GROUPS.flatMap(
   (group) => group.fields,
 );
 
+/**
+ * Fields not driven by `CONTACT_FIELD_GROUPS` — rendered by their own purpose-built
+ * component instead of the generic `<Field>` text/textarea renderer, but still part
+ * of the submitted `FormData` under their own field name.
+ */
+const EXTRA_FIELDS: (keyof ContactInput)[] = ["photo"];
+
 /** Pull the contact fields out of a submitted form, as raw strings. */
 export function formDataToValues(
   formData: FormData,
 ): Record<keyof ContactInput, string> {
   return Object.fromEntries(
-    CONTACT_FIELDS.map((field) => [
-      field.name,
-      String(formData.get(field.name) ?? ""),
+    [...CONTACT_FIELDS.map((field) => field.name), ...EXTRA_FIELDS].map((name) => [
+      name,
+      String(formData.get(name) ?? ""),
     ]),
   ) as Record<keyof ContactInput, string>;
 }
